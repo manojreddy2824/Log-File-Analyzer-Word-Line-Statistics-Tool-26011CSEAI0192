@@ -1,0 +1,129 @@
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_LINE_LEN 2048
+#define MAX_KEYWORD_LEN 128
+
+/* Counts non-overlapping occurrences of keyword inside line */
+static size_t count_keyword_in_line(const char *line, const char *keyword) {
+    if (keyword == NULL || keyword[0] == '\0') {
+        return 0;
+    }
+
+    size_t count = 0;
+    size_t kw_len = strlen(keyword);
+    const char *pos = line;
+
+    while ((pos = strstr(pos, keyword)) != NULL) {
+        count++;
+        pos += kw_len;
+    }
+
+    return count;
+}
+
+/* Counts whitespace-separated words in line */
+static size_t count_words_in_line(const char *line) {
+    size_t words = 0;
+    int in_word = 0;
+
+    for (size_t i = 0; line[i] != '\0'; i++) {
+        if (isspace((unsigned char)line[i])) {
+            in_word = 0;
+        } else if (!in_word) {
+            in_word = 1;
+            words++;
+        }
+    }
+
+    return words;
+}
+
+int main(void) {
+    char input_path[512];
+    char output_path[512];
+    char keyword[MAX_KEYWORD_LEN];
+
+    printf("Enter input log file path: ");
+    if (fgets(input_path, sizeof(input_path), stdin) == NULL) {
+        fprintf(stderr, "Error reading input file path.\n");
+        return EXIT_FAILURE;
+    }
+    input_path[strcspn(input_path, "\r\n")] = '\0';
+
+    printf("Enter output report file path: ");
+    if (fgets(output_path, sizeof(output_path), stdin) == NULL) {
+        fprintf(stderr, "Error reading output file path.\n");
+        return EXIT_FAILURE;
+    }
+    output_path[strcspn(output_path, "\r\n")] = '\0';
+
+    printf("Enter target keyword to search (e.g., ERROR, WARN): ");
+    if (fgets(keyword, sizeof(keyword), stdin) == NULL) {
+        fprintf(stderr, "Error reading target keyword.\n");
+        return EXIT_FAILURE;
+    }
+    keyword[strcspn(keyword, "\r\n")] = '\0';
+
+    if (keyword[0] == '\0') {
+        fprintf(stderr, "Target keyword cannot be empty.\n");
+        return EXIT_FAILURE;
+    }
+
+    FILE *in_fp = fopen(input_path, "r");
+    if (in_fp == NULL) {
+        perror("Failed to open input log file");
+        return EXIT_FAILURE;
+    }
+
+    FILE *out_fp = fopen(output_path, "w");
+    if (out_fp == NULL) {
+        perror("Failed to open output report file");
+        fclose(in_fp);
+        return EXIT_FAILURE;
+    }
+
+    size_t total_lines = 0;
+    size_t total_words = 0;
+    size_t total_chars = 0;
+    size_t keyword_count = 0;
+
+    char buffer[MAX_LINE_LEN];
+
+    while (fgets(buffer, sizeof(buffer), in_fp) != NULL) {
+        total_lines++;
+        total_chars += strlen(buffer);
+        total_words += count_words_in_line(buffer);
+        keyword_count += count_keyword_in_line(buffer, keyword);
+    }
+
+    if (ferror(in_fp)) {
+        perror("Error occurred while reading input log file");
+        fclose(in_fp);
+        fclose(out_fp);
+        return EXIT_FAILURE;
+    }
+
+    fprintf(out_fp, "========================================\n");
+    fprintf(out_fp, "        LOG FILE INSPECTION REPORT      \n");
+    fprintf(out_fp, "========================================\n");
+    fprintf(out_fp, "Input File       : %s\n", input_path);
+    fprintf(out_fp, "Target Keyword   : %s\n", keyword);
+    fprintf(out_fp, "Total Lines      : %zu\n", total_lines);
+    fprintf(out_fp, "Total Words      : %zu\n", total_words);
+    fprintf(out_fp, "Total Characters : %zu\n", total_chars);
+    fprintf(out_fp, "Keyword Matches  : %zu\n", keyword_count);
+    fprintf(out_fp, "========================================\n");
+
+    if (fclose(in_fp) != 0) {
+        perror("Warning: Failed to close input file cleanly");
+    }
+    if (fclose(out_fp) != 0) {
+        perror("Warning: Failed to close output file cleanly");
+    }
+
+    printf("Inspection complete. Report written to '%s'.\n", output_path);
+    return EXIT_SUCCESS;
+}
